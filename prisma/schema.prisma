@@ -73,6 +73,11 @@ model Store {
   payments  Payment[]
   sales     Sale[]
   purchases PurchaseInvoice[]
+  // reviews
+  reviewSettings ReviewSettings?
+  reviews        Review[]
+  reviewSources  ReviewSource[]
+  reviewRequests ReviewRequest[]
 }
 
 model User {
@@ -312,4 +317,121 @@ model PurchaseLine {
   qty             Int
   unitCost        Int
   purchase        PurchaseInvoice @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+}
+
+// ===== reviews =====
+
+/// Per-store settings for the online reputation module.
+model ReviewSettings {
+  id                String   @id @default(cuid())
+  storeId           String   @unique
+  /// "approve" = staff approve every reply; "auto" = good reviews are answered automatically
+  replyMode         String   @default("approve")
+  /// In auto mode, only reviews with at least this many stars are answered without approval
+  autoMinStars      Int      @default(4)
+  /// How the shop wants to sound, in its own words
+  voice             String   @default("Friendly, professional and short. Thank the customer by first name, mention the repair if they did, and invite them back.")
+  signOff           String   @default("")
+  alertEmail        String   @default("")
+  alertPhone        String   @default("")
+  /// "all" | "negative" | "off"
+  alertOn           String   @default("negative")
+  /// A review at or below this many stars counts as negative
+  negativeMaxStars  Int      @default(3)
+  /// Ask customers for a review after pickup
+  requestOn         Boolean  @default(false)
+  requestDelayHours Int      @default(2)
+  /// "sms" | "email" | "both"
+  requestChannel    String   @default("sms")
+  googleReviewUrl   String   @default("")
+  yelpUrl           String   @default("")
+  facebookUrl       String   @default("")
+  updatedAt         DateTime @updatedAt
+  store             Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId])
+}
+
+/// A connected review site account (Google Business Profile, Facebook Page, Yelp business).
+model ReviewSource {
+  id          String    @id @default(cuid())
+  storeId     String
+  /// google | facebook | yelp
+  platform    String
+  /// Google "accounts/x/locations/y", Facebook page id, Yelp business id
+  externalId  String    @default("")
+  displayName String    @default("")
+  /// Encrypted with lib/crypto.ts
+  accessEnc   String    @default("")
+  refreshEnc  String    @default("")
+  expiresAt   DateTime?
+  /// connected | needs_location | error
+  status      String    @default("connected")
+  lastError   String    @default("")
+  lastSyncAt  DateTime?
+  createdAt   DateTime  @default(now())
+  store       Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, platform])
+  @@index([storeId])
+}
+
+model Review {
+  id          String    @id @default(cuid())
+  storeId     String
+  /// google | yelp | facebook | private (feedback form) | manual
+  platform    String
+  /// The site's own id for the review (our id for manual/private ones)
+  externalId  String
+  author      String    @default("")
+  /// 1-5, 0 when the site gives no star rating
+  rating      Int       @default(0)
+  text        String    @default("")
+  url         String    @default("")
+  postedAt    DateTime  @default(now())
+  /// positive | neutral | negative (from stars, or from AI when there are no stars)
+  sentiment   String    @default("neutral")
+  /// One-line summary for owner alerts
+  summary     String    @default("")
+  /// none | draft | posted | copied | skipped | failed
+  replyState  String    @default("none")
+  replyDraft  String    @default("")
+  replyText   String    @default("")
+  repliedBy   String    @default("")
+  repliedAt   DateTime?
+  replyError  String    @default("")
+  alertedAt   DateTime?
+  customerId  String?
+  ticketId    String?
+  createdAt   DateTime  @default(now())
+  store       Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, platform, externalId])
+  @@index([storeId, postedAt])
+  @@index([storeId, replyState])
+}
+
+/// A "how did we do?" message sent to a customer after pickup.
+model ReviewRequest {
+  id          String    @id @default(cuid())
+  storeId     String
+  ticketId    String?
+  customerId  String?
+  /// Random token used in the public link /r/<token>
+  token       String    @unique
+  channel     String    @default("sms")
+  to          String    @default("")
+  sendAt      DateTime
+  sentAt      DateTime?
+  /// queued | sent | skipped | failed | answered
+  status      String    @default("queued")
+  error       String    @default("")
+  rating      Int?
+  feedback    String    @default("")
+  respondedAt DateTime?
+  createdAt   DateTime  @default(now())
+  store       Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, ticketId])
+  @@index([storeId, status, sendAt])
 }
