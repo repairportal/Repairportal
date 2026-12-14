@@ -12,6 +12,8 @@ Cloud repair shop software sold by subscription. One codebase serves the public 
 - Supplier catalogue import (MobileSentrix, PhoneLCDParts, Cell Phone Parts Express or any CSV) with screen-grade filtering: iPhone keeps Incell (good) and Soft OLED (best); Samsung keeps OLED (good) and Premium (best)
 - Receive supplier purchase invoices: adds stock, updates costs and auto prices
 - Reports including a sales tax summary (parts-only tax by default, labor untaxed; per-store setting)
+- Time clock: staff clock in/out from their own login or a shared tablet with a PIN; managers fix missed punches on the timesheet (every change is marked with their name)
+- Payroll report: hours, weekly overtime over 40h at 1.5x, hourly rates, gross pay per pay period (weekly or every two weeks), CSV export for Gusto/ADP/QuickBooks Payroll. Days and workweeks follow the store's time zone (`Store.timezone`, helpers in `lib/time.ts`)
 - Stripe subscription billing (off until keys are set)
 
 ## Run locally

@@ -64,6 +64,12 @@ model Store {
   stripeCustomerId     String?   @unique
   stripeSubscriptionId String?   @unique
   createdAt            DateTime  @default(now())
+  /// IANA time zone used for days, workweeks and reports (finance/time clock)
+  timezone             String    @default("America/New_York")
+  /// Payroll: "weekly" or "biweekly"
+  payFrequency         String    @default("biweekly")
+  /// Payroll: first day of any pay period (YYYY-MM-DD). Workweeks for overtime start on this weekday.
+  payAnchor            String    @default("2026-01-04")
 
   members   Membership[]
   customers Customer[]
@@ -73,6 +79,8 @@ model Store {
   payments  Payment[]
   sales     Sale[]
   purchases PurchaseInvoice[]
+  // time clock
+  timeEntries TimeEntry[]
 }
 
 model User {
@@ -94,6 +102,10 @@ model Membership {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   store     Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
   tickets   Ticket[]
+  // time clock
+  hourlyRateCents Int         @default(0)
+  clockPinHash    String      @default("")
+  timeEntries     TimeEntry[]
 
   @@unique([userId, storeId])
 }
@@ -312,4 +324,25 @@ model PurchaseLine {
   qty             Int
   unitCost        Int
   purchase        PurchaseInvoice @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+}
+
+// ===== time clock =====
+
+/// One shift (clock in to clock out). Breaks are separate punches.
+model TimeEntry {
+  id           String     @id @default(cuid())
+  storeId      String
+  membershipId String
+  clockIn      DateTime
+  clockOut     DateTime?
+  note         String     @default("")
+  /// Name of the manager who last changed this entry by hand (blank = punched normally)
+  editedBy     String     @default("")
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  store        Store      @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  membership   Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, clockIn])
+  @@index([membershipId, clockIn])
 }
