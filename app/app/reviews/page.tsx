@@ -10,6 +10,7 @@ import { getReviewSettings, PLATFORMS } from "@/lib/reviews/settings";
 import { SOURCES } from "@/lib/reviews/sources";
 import { sweepReviewRequests } from "@/lib/reviews/requests";
 import { syncAll } from "@/lib/reviews/sync";
+import { canTextCustomers } from "@/lib/reviews/texts";
 import { approveReply, deleteReview, disconnectSource, regenerateReply, saveDraft, setReplyState, syncNow } from "@/app/actions/reviews";
 import { AddReviewForm, CopyButton } from "@/components/ReviewForms";
 
@@ -60,6 +61,7 @@ export default async function Reviews({ searchParams }: { searchParams: Promise<
   const avg = rated.length ? (rated.reduce((a, r) => a + r.rating, 0) / rated.length).toFixed(1) : "–";
   const neg = recent.filter((r) => r.sentiment === "negative").length;
   const manage = canManage(role);
+  const hasLine = await canTextCustomers(store.id);
 
   return (
     <div className="grid" style={{ maxWidth: 1000 }}>
@@ -104,7 +106,7 @@ export default async function Reviews({ searchParams }: { searchParams: Promise<
           })}
         </div>
         {!aiEnabled() && <p className="warn" style={{ marginTop: 12 }}>AI replies are not switched on yet. Reviews still come in, but replies have to be written by hand.</p>}
-        {s.alertOn !== "off" && !emailEnabled() && !smsEnabled() && <p className="small mut" style={{ marginBottom: 0 }}>Owner alerts will start once text or email sending is set up.</p>}
+        {s.alertOn !== "off" && !emailEnabled() && !smsEnabled() && !hasLine && <p className="small mut" style={{ marginBottom: 0 }}>Owner alerts will start once text or email sending is set up.</p>}
       </div>
 
       <details className="card">

@@ -10,7 +10,8 @@ import { syncAll } from "@/lib/reviews/sync";
 import { prisma } from "@/lib/db";
 import { canManage, requireStore } from "@/lib/auth";
 import { int, str } from "@/lib/format";
-import { sendEmail, sendSms } from "@/lib/notify";
+import { sendEmail } from "@/lib/notify";
+import { textOwner } from "@/lib/reviews/texts";
 import { draftReply } from "@/lib/reviews/ai";
 import { processReview } from "@/lib/reviews/process";
 import { postReply } from "@/lib/reviews/sources";
@@ -59,7 +60,7 @@ export async function sendTestAlert(_: FormState, _fd: FormData): Promise<FormSt
   const s = await getReviewSettings(store.id);
   if (!s.alertEmail && !s.alertPhone) return { error: "Save an email or mobile number for alerts first." };
   const msg = `${store.name}: this is a test review alert from Repairportal.`;
-  const res = await Promise.all([s.alertPhone ? sendSms(s.alertPhone, msg) : null, s.alertEmail ? sendEmail(s.alertEmail, "Test review alert", msg) : null]);
+  const res = await Promise.all([s.alertPhone ? textOwner(store.id, s.alertPhone, msg) : null, s.alertEmail ? sendEmail(s.alertEmail, "Test review alert", msg) : null]);
   const errs = res.flatMap((r) => (r && !r.ok ? [r.error] : []));
   return errs.length ? { error: errs.join(" ") } : { ok: "Test alert sent." };
 }

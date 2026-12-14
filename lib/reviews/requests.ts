@@ -2,7 +2,8 @@ import "server-only";
 import { randomBytes } from "crypto";
 import { prisma } from "@/lib/db";
 import { appUrl } from "@/lib/stripe";
-import { sendEmail, sendSms } from "@/lib/notify";
+import { sendEmail } from "@/lib/notify";
+import { canTextCustomers, textCustomer } from "./texts";
 
 const HOUR = 36e5;
 const DAY = 24 * HOUR;
@@ -19,6 +20,7 @@ export async function sweepReviewRequests(storeId?: string) {
   let sent = 0;
   for (const s of settings) {
     const now = Date.now();
+    const canText = await canTextCustomers(s.storeId);
     const tickets = await prisma.ticket.findMany({
       where: {
         storeId: s.storeId,
@@ -33,7 +35,7 @@ export async function sweepReviewRequests(storeId?: string) {
       const recent = await prisma.reviewRequest.findFirst({ where: { storeId: s.storeId, customerId: t.customerId, createdAt: { gte: new Date(now - REPEAT_DAYS * DAY) } } });
       const phone = t.customer.phone;
       const email = t.customer.email;
-      const useSms = (s.requestChannel === "sms" || s.requestChannel === "both") && !!phone;
+      const useSms = (s.requestChannel === "sms" || s.requestChannel === "both") && !!phone && canText;
       const useEmail = (s.requestChannel === "email" || s.requestChannel === "both" || (!useSms && s.requestChannel === "sms")) && !!email;
       const token = randomBytes(16).toString("base64url");
       const base = { storeId: s.storeId, ticketId: t.id, customerId: t.customerId, token, sendAt: new Date() };
@@ -48,7 +50,7 @@ export async function sweepReviewRequests(storeId?: string) {
       const link = `${appUrl()}/r/${token}`;
       const text = `Hi ${first}, thanks for choosing ${s.store.name}! How did we do with your ${what} repair? ${link}`;
       const results = await Promise.all([
-        useSms ? sendSms(phone, `${text} Reply STOP to opt out.`) : null,
+        useSms ? textCustomer(s.storeId, phone, `${text} Reply STOP to opt out.`, { customerId: t.customerId, ticketId: t.id }) : null,
         useEmail ? sendEmail(email, `How did we do, ${first}?`, `${text}\n\nIt takes 10 seconds and helps a small local shop a lot.\n\n${s.store.name}${s.store.phone ? `\n${s.store.phone}` : ""}`) : null,
       ]);
       const ok = results.some((r) => r?.ok);

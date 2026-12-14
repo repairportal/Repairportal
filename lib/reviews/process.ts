@@ -1,7 +1,8 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { appUrl } from "@/lib/stripe";
-import { sendEmail, sendSms } from "@/lib/notify";
+import { sendEmail } from "@/lib/notify";
+import { textOwner } from "./texts";
 import { draftReply } from "./ai";
 import { postReply } from "./sources";
 import { getReviewSettings, PLATFORMS, sentimentFromStars } from "./settings";
@@ -60,7 +61,7 @@ async function alertOwner(storeId: string, reviewId: string) {
   const sms = `${head}. "${r.summary || r.text.slice(0, 100)}" ${link}`;
   const email = `${head}\n\n${r.text || "(no text)"}\n\n${r.replyState === "draft" ? `Suggested reply:\n${r.replyDraft}\n\n` : ""}Open it: ${link}`;
   const sent = await Promise.all([
-    s.alertPhone ? sendSms(s.alertPhone, sms) : null,
+    s.alertPhone ? textOwner(storeId, s.alertPhone, sms) : null,
     s.alertEmail ? sendEmail(s.alertEmail, head, email) : null,
   ]);
   if (sent.some((x) => x?.ok)) await prisma.review.update({ where: { id: r.id }, data: { alertedAt: new Date() } });
