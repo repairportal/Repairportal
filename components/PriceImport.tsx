@@ -6,7 +6,7 @@ export default function PriceImport() {
   return (
     <form action={action} className="card grid">
       <div className="grid g3">
-        <label>Supplier name<input name="supplier" placeholder="MobileSentrix" required /></label>
+        <label>Supplier<input name="supplier" list="suppliers" placeholder="MobileSentrix" required /><datalist id="suppliers"><option value="MobileSentrix" /><option value="PhoneLCDParts" /><option value="Cell Phone Parts Express" /></datalist></label>
         <label>Price list file (CSV)<input name="file" type="file" accept=".csv,.txt,text/csv" /></label>
       </div>
       <label>Or paste the price list<textarea name="text" style={{ minHeight: 120 }} placeholder={"sku,name,cost\nIP13-OLED,iPhone 13 screen (OLED),62.50"} /></label>

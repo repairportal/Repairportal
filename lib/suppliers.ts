@@ -14,10 +14,25 @@ export interface SupplierAdapter {
 }
 
 export const SUPPLIERS = [
-  { id: "mobilesentrix", name: "MobileSentrix", status: "Partner API: requires agreement with MobileSentrix" },
-  { id: "injuredgadgets", name: "Injured Gadgets", status: "Partner API: requires agreement with Injured Gadgets" },
-  { id: "mobiledefenders", name: "Mobile Defenders", status: "Partner API: requires agreement with Mobile Defenders" },
-  { id: "csv", name: "Any supplier (price list import)", status: "Available now" },
+  {
+    id: "mobilesentrix",
+    name: "MobileSentrix",
+    live: true,
+    status: "Live connection possible: MobileSentrix offers a partner integration (catalog import, real-time cost and stock, send purchase orders to your MobileSentrix cart). Needs Repairportal to be approved as a MobileSentrix integration partner, then each shop links its MobileSentrix account.",
+  },
+  {
+    id: "phonelcdparts",
+    name: "PhoneLCDParts",
+    live: false,
+    status: "No public integration found. Use price-list import; ask your PhoneLCDParts rep for a product price export (CSV) or a partner feed.",
+  },
+  {
+    id: "cpp-express",
+    name: "Cell Phone Parts Express",
+    live: false,
+    status: "No public integration found. Use price-list import; ask your account rep for a product price export (CSV) or a partner feed.",
+  },
+  { id: "csv", name: "Any supplier (price list import)", live: false, status: "Available now" },
 ];
 
 /** Parse a supplier price list. Accepts headers like sku/part number, name/description, cost/price, category. */

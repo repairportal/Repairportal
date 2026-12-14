@@ -19,13 +19,13 @@ const mods = [
 export default function Home() {
   return (
     <main>
-      <section className="site hero">
+      <section className="herowrap"><div className="site hero">
         <div>
           <h1>The repair shop software that keeps up with your counter.</h1>
           <p className="lead">Repairportal runs check-in, tickets, POS, inventory and customers in the cloud, from any computer, tablet or phone. Built by a repair shop, for repair shops.</p>
           <div className="row" style={{ marginTop: 24 }}>
             <Link href="/signup" className="btn pri" style={{ minHeight: 50, padding: "12px 22px", fontSize: 16 }}>Start your {TRIAL_DAYS}-day free trial</Link>
-            <Link href="/pricing" className="btn">See pricing</Link>
+            <Link href="/pricing" className="btn" style={{ background: "transparent", color: "#fff", borderColor: "#33435a" }}>See pricing</Link>
           </div>
           <p className="small mut" style={{ marginTop: 12 }}>No card needed to start. Your data stays yours, with export any time.</p>
         </div>
@@ -42,7 +42,7 @@ export default function Home() {
             ))}
           </div>
         </div>
-      </section>
+      </div></section>
 
       <section className="band" id="features">
         <div className="site">

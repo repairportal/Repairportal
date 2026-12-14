@@ -42,7 +42,7 @@ export default async function TicketPage({ params, searchParams }: { params: Pro
       {sp.new && <div className="warn">Ticket #{t.number} created. Send the customer a check-in text from the box below.</div>}
       <div className="row">
         <Link href="/app/tickets" className="small">← Tickets</Link><span className="sp" />
-        <Link href={`/app/tickets/${t.number}/invoice`} className="btn sm">Print invoice</Link>
+        {tt.bal > 0 && <Link href={`/app/register?ticket=${t.number}`} className="btn sm">Pay at register</Link>}<Link href={`/app/tickets/${t.number}/invoice`} className="btn sm">Print invoice</Link>
       </div>
       <div className="row"><h1>Ticket #{t.number}</h1><Badge status={t.status} />{t.rush && <span className="rush">RUSH</span>}<span className="sp" /><span className="small mut">Checked in {fmtDateTime(t.createdAt)} · <Due dueAt={t.dueAt} status={t.status} /></span></div>
       <div className="row" style={{ gap: 8 }}>

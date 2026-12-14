@@ -56,6 +56,7 @@ model Store {
   /// Markup applied to supplier cost to get the part's sell price (0 = sell at supplier price)
   partMarkupBps        Int       @default(0)
   nextTicketNo         Int       @default(1001)
+  nextInvoiceNo        Int       @default(1)
   invoiceTerms         String    @default("Repairs carry a 90-day warranty on parts and labor. Devices not collected within 60 days may be recycled.")
   plan                 String    @default("starter")
   subStatus            SubStatus @default(TRIALING)
@@ -70,6 +71,8 @@ model Store {
   tickets   Ticket[]
   inventory InventoryItem[]
   payments  Payment[]
+  sales     Sale[]
+  purchases PurchaseInvoice[]
 }
 
 model User {
@@ -118,6 +121,7 @@ model Customer {
   store       Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
   devices     Device[]
   tickets     Ticket[]
+  sales       Sale[]
 
   @@index([storeId, phoneDigits])
   @@index([storeId, name])
@@ -167,6 +171,7 @@ model Ticket {
   assignee       Membership?  @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
   lines          TicketLine[]
   payments       Payment[]
+  saleLines      SaleLine[]
   events         TicketEvent[]
 
   @@unique([storeId, number])
@@ -191,13 +196,15 @@ model TicketLine {
 model Payment {
   id        String   @id @default(cuid())
   storeId   String
-  ticketId  String
+  ticketId  String?
+  saleId    String?
   amount    Int // cents
   method    String
   note      String   @default("")
   createdAt DateTime @default(now())
   store     Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  ticket    Ticket?  @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  sale      Sale?    @relation(fields: [saleId], references: [id], onDelete: Cascade)
 
   @@index([storeId, createdAt])
 }
@@ -218,6 +225,11 @@ model InventoryItem {
   name      String
   sku       String       @default("")
   category  String       @default("")
+  /// part | accessory | device
+  kind          String       @default("part")
+  /// Screen quality tier used for good/best quotes: "good" or "best" (blank for non-screens)
+  grade         String       @default("")
+  gradeLabel    String       @default("")
   supplier      String       @default("")
   supplierSku   String       @default("")
   /// Recalculate sell price from cost + store markup whenever cost changes
@@ -230,7 +242,74 @@ model InventoryItem {
   createdAt DateTime     @default(now())
   store     Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
   lines     TicketLine[]
+  saleLines SaleLine[]
 
   @@index([storeId, name])
   @@index([storeId, supplier, supplierSku])
+}
+
+/// A register sale / invoice. Can sell products and collect repair ticket balances in one transaction.
+model Sale {
+  id         String     @id @default(cuid())
+  storeId    String
+  number     Int
+  customerId String?
+  cashier    String     @default("")
+  subtotal   Int
+  tax        Int
+  total      Int
+  method     String
+  voidedAt   DateTime?
+  createdAt  DateTime   @default(now())
+  store      Store      @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  customer   Customer?  @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  lines      SaleLine[]
+  payments   Payment[]
+
+  @@unique([storeId, number])
+  @@index([storeId, createdAt])
+}
+
+model SaleLine {
+  id              String         @id @default(cuid())
+  saleId          String
+  /// PRODUCT (accessory, device, part) or TICKET (repair balance)
+  kind            String
+  inventoryItemId String?
+  ticketId        String?
+  name            String
+  serial          String         @default("")
+  qty             Int            @default(1)
+  unitPrice       Int
+  unitCost        Int            @default(0)
+  taxable         Boolean
+  sale            Sale           @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  item            InventoryItem? @relation(fields: [inventoryItemId], references: [id], onDelete: SetNull)
+  ticket          Ticket?        @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+}
+
+/// A supplier invoice that was received into stock.
+model PurchaseInvoice {
+  id        String         @id @default(cuid())
+  storeId   String
+  supplier  String
+  reference String         @default("")
+  total     Int
+  createdBy String         @default("")
+  createdAt DateTime       @default(now())
+  store     Store          @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  lines     PurchaseLine[]
+
+  @@index([storeId, createdAt])
+}
+
+model PurchaseLine {
+  id              String          @id @default(cuid())
+  purchaseId      String
+  inventoryItemId String?
+  supplierSku     String          @default("")
+  name            String
+  qty             Int
+  unitCost        Int
+  purchase        PurchaseInvoice @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
 }

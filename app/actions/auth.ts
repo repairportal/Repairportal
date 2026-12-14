@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import { checkPassword, endSession, hashPassword, startSession } from "@/lib/auth";
 import { PLANS, TRIAL_DAYS } from "@/lib/plans";
 
-export type FormState = { error?: string; ok?: string } | undefined;
+export type FormState = { error?: string; ok?: string; id?: string } | undefined;
 
 const SignupSchema = z.object({
   store: z.string().trim().min(2, "Enter your shop's name"),

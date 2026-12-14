@@ -8,6 +8,9 @@ Cloud repair shop software sold by subscription. One codebase serves the public 
 - Check-in on one screen with duplicate-customer warning and automatic quote (part price + standard labor, optional discount)
 - Ticket board (drag and drop), ticket page with parts, labor, discount, estimate tracking, payments, notes, printable invoice, customer message templates
 - Customers and devices, inventory with low-stock warnings, supplier price-list import that updates costs and sell prices
+- Register: sell accessories and devices (IMEI/serial recorded), collect repair balances in the same sale, receipts/invoices, void; paying a ticket at the register records the payment on the ticket and can mark it picked up
+- Supplier catalogue import (MobileSentrix, PhoneLCDParts, Cell Phone Parts Express or any CSV) with screen-grade filtering: iPhone keeps Incell (good) and Soft OLED (best); Samsung keeps OLED (good) and Premium (best)
+- Receive supplier purchase invoices: adds stock, updates costs and auto prices
 - Reports including a sales tax summary (parts-only tax by default, labor untaxed; per-store setting)
 - Stripe subscription billing (off until keys are set)
 

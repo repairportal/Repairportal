@@ -15,7 +15,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const [open, pays, low] = await Promise.all([
     prisma.ticket.findMany({ where: { storeId: store.id, status: { not: "DONE" } }, include: { customer: true, device: true, lines: true, payments: true } }),
     prisma.payment.findMany({ where: { storeId: store.id, createdAt: { gte: new Date(sod(now) - 13 * DAY) } } }),
-    prisma.$queryRaw<{ id: string; name: string; qty: number }[]>`SELECT id, name, qty FROM "InventoryItem" WHERE "storeId" = ${store.id} AND qty <= "minQty" ORDER BY qty ASC LIMIT 8`,
+    prisma.$queryRaw<{ id: string; name: string; qty: number }[]>`SELECT id, name, qty FROM "InventoryItem" WHERE "storeId" = ${store.id} AND "minQty" > 0 AND qty <= "minQty" ORDER BY qty ASC LIMIT 8`,
   ]);
   const sum = (a: { amount: number }[]) => a.reduce((s, p) => s + p.amount, 0);
   const today = sum(pays.filter((p) => p.createdAt.getTime() >= sod(now)));

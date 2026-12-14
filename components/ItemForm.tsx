@@ -1,7 +1,7 @@
 "use client";
 import { useActionState } from "react";
 import { saveItem } from "@/app/actions/shop";
-type I = { supplierSku: string; autoPrice: boolean; costUpdatedAt: Date | null; id: string; name: string; sku: string; category: string; supplier: string; cost: number; price: number; qty: number; minQty: number };
+type I = { kind: string;  supplierSku: string; autoPrice: boolean; costUpdatedAt: Date | null; id: string; name: string; sku: string; category: string; supplier: string; cost: number; price: number; qty: number; minQty: number };
 const d = (c?: number) => (c != null ? (c / 100).toFixed(2) : "");
 export default function ItemForm({ item }: { item?: I }) {
   const [state, action, pending] = useActionState(saveItem, undefined);
@@ -10,6 +10,7 @@ export default function ItemForm({ item }: { item?: I }) {
       {item && <input type="hidden" name="id" value={item.id} />}
       <label>Name<input name="name" required defaultValue={item?.name} placeholder="iPhone 13 screen (OLED)" /></label>
       <div className="grid g3">
+        <label>Type<select name="kind" defaultValue={item?.kind ?? "part"}><option value="part">Repair part</option><option value="accessory">Accessory</option><option value="device">Device for sale</option></select></label>
         <label>SKU<input name="sku" defaultValue={item?.sku} /></label>
         <label>Category<input name="category" defaultValue={item?.category} placeholder="Screens, Batteries…" /></label>
         <label>Supplier<input name="supplier" defaultValue={item?.supplier} /></label>

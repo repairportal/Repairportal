@@ -9,7 +9,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   const sp = await searchParams;
   const [members, parts] = await Promise.all([
     prisma.membership.findMany({ where: { storeId: store.id }, include: { user: true } }),
-    prisma.inventoryItem.findMany({ where: { storeId: store.id }, select: { id: true, name: true, price: true, qty: true }, orderBy: { name: "asc" } }),
+    prisma.inventoryItem.findMany({ where: { storeId: store.id }, select: { id: true, name: true, price: true, qty: true, grade: true, gradeLabel: true }, orderBy: { name: "asc" } }),
   ]);
   const pre = sp.customer ? await prisma.customer.findFirst({ where: { id: sp.customer, storeId: store.id }, include: { devices: true } }) : null;
   const due = new Date(Date.now() + store.dueDays * 864e5).toISOString().slice(0, 10);

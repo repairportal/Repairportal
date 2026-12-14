@@ -8,6 +8,7 @@ import { cents, digits, int, money, str } from "@/lib/format";
 import { STATUSES, statusOf, totals } from "@/lib/tickets";
 import { partPrice } from "@/lib/pricing";
 import { parsePriceList } from "@/lib/suppliers";
+import { screenGrade } from "@/lib/grades";
 import type { FormState } from "./auth";
 
 const VALID = new Set(STATUSES.map((s) => s.key));
@@ -283,7 +284,9 @@ export async function saveItem(_: FormState, fd: FormData): Promise<FormState> {
   const id = str(fd.get("id"));
   const autoPrice = fd.get("autoPrice") === "on";
   const cost = cents(fd.get("cost"));
-  const data = { name: str(fd.get("name")), sku: str(fd.get("sku")), category: str(fd.get("category")), supplier: str(fd.get("supplier")), supplierSku: str(fd.get("supplierSku")), autoPrice, cost, price: autoPrice ? partPrice(cost, store.partMarkupBps) : cents(fd.get("price")), qty: int(fd.get("qty")), minQty: int(fd.get("minQty"), 1) };
+  const kind = ["part", "accessory", "device"].includes(str(fd.get("kind"))) ? str(fd.get("kind")) : "part";
+  const g = screenGrade(str(fd.get("name")));
+  const data = { kind, grade: g.grade, gradeLabel: g.label, name: str(fd.get("name")), sku: str(fd.get("sku")), category: str(fd.get("category")), supplier: str(fd.get("supplier")), supplierSku: str(fd.get("supplierSku")), autoPrice, cost, price: autoPrice ? partPrice(cost, store.partMarkupBps) : cents(fd.get("price")), qty: int(fd.get("qty")), minQty: int(fd.get("minQty"), 1) };
   if (!data.name) return { error: "Give the item a name." };
   const prev = id ? await prisma.inventoryItem.findFirst({ where: { id, storeId: store.id } }) : null;
   if (!prev || prev.cost !== cost) Object.assign(data, { costUpdatedAt: new Date() });
@@ -364,19 +367,69 @@ export async function importPriceList(_: FormState, fd: FormData): Promise<FormS
   const items = await prisma.inventoryItem.findMany({ where: { storeId: store.id } });
   const bySku = new Map(items.filter((i) => i.supplierSku && i.supplier.toLowerCase() === supplier.toLowerCase()).map((i) => [i.supplierSku.toLowerCase(), i]));
   const byName = new Map(items.map((i) => [i.name.toLowerCase(), i]));
-  let updated = 0, added = 0, unchanged = 0;
+  let updated = 0, added = 0, unchanged = 0, skipped = 0;
   const now = new Date();
-  for (const p of parts.slice(0, 5000)) {
+  for (const p of parts.slice(0, 20000)) {
+    const g = screenGrade(p.name);
+    if (!g.keep) { skipped++; continue; } // screen grade the shop doesn't sell
     const hit = (p.sku && bySku.get(p.sku.toLowerCase())) || byName.get(p.name.toLowerCase());
     if (hit) {
       if (hit.cost === p.cost) { unchanged++; continue; }
-      await prisma.inventoryItem.update({ where: { id: hit.id }, data: { cost: p.cost, costUpdatedAt: now, supplier, ...(p.sku ? { supplierSku: p.sku } : {}), ...(hit.autoPrice ? { price: partPrice(p.cost, store.partMarkupBps) } : {}) } });
+      await prisma.inventoryItem.update({ where: { id: hit.id }, data: { cost: p.cost, costUpdatedAt: now, supplier, grade: g.grade, gradeLabel: g.label, ...(p.sku ? { supplierSku: p.sku } : {}), ...(hit.autoPrice ? { price: partPrice(p.cost, store.partMarkupBps) } : {}) } });
       updated++;
     } else if (addNew) {
-      await prisma.inventoryItem.create({ data: { storeId: store.id, name: p.name, supplier, supplierSku: p.sku, category: p.category ?? "", cost: p.cost, price: partPrice(p.cost, store.partMarkupBps), qty: 0, minQty: 0, costUpdatedAt: now } });
+      await prisma.inventoryItem.create({ data: { storeId: store.id, name: p.name, grade: g.grade, gradeLabel: g.label, supplier, supplierSku: p.sku, category: p.category ?? "", cost: p.cost, price: partPrice(p.cost, store.partMarkupBps), qty: 0, minQty: 0, costUpdatedAt: now } });
       added++;
     }
   }
   revalidatePath("/app/inventory");
-  return { ok: `Prices updated: ${updated} changed, ${unchanged} already current${addNew ? `, ${added} new parts added` : ""}.` };
+  return { ok: `Prices updated: ${updated} changed, ${unchanged} already current${addNew ? `, ${added} new parts added` : ""}${skipped ? `, ${skipped} screens skipped (only Incell/Soft OLED for iPhone and OLED/Premium for Samsung are kept)` : ""}.` };
+}
+
+type RecvLine = { sku: string; name: string; qty: number; cost: number };
+function parseReceiving(text: string): RecvLine[] {
+  const rows = text.trim().split(/\r?\n/).map((r) => r.split(/\t|,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((c) => c.trim().replace(/^"|"$/g, "")));
+  if (rows.length < 2) return [];
+  const head = rows[0].map((h) => h.toLowerCase());
+  const f = (...n: string[]) => head.findIndex((h) => n.some((x) => h.includes(x)));
+  const iS = f("sku", "part number", "item #", "item number"), iN = f("name", "description", "product", "title"), iQ = f("qty", "quantity", "shipped", "ordered"), iC = f("unit price", "unit cost", "price", "cost");
+  if (iN < 0 || iQ < 0 || iC < 0) throw new Error("The invoice needs name (or description), quantity and unit price columns.");
+  return rows.slice(1).flatMap((r) => {
+    const qty = parseInt(r[iQ] ?? "", 10), cost = Math.round(parseFloat((r[iC] ?? "").replace(/[^0-9.]/g, "")) * 100);
+    const name = (r[iN] ?? "").trim();
+    return name && qty > 0 && Number.isFinite(cost) ? [{ sku: iS >= 0 ? (r[iS] ?? "").trim() : "", name, qty, cost }] : [];
+  });
+}
+
+/** Receive a supplier purchase invoice: adds quantities to stock and updates costs (and auto prices). */
+export async function receiveInvoice(_: FormState, fd: FormData): Promise<FormState> {
+  const { store, user, role } = await requireStore();
+  if (!canManage(role)) return { error: "Only owners and managers can receive stock." };
+  const supplier = str(fd.get("supplier")) || "Supplier";
+  const file = fd.get("file");
+  let text = str(fd.get("text"));
+  if (file && typeof file !== "string" && file.size) text = await file.text();
+  let lines: RecvLine[];
+  try { lines = parseReceiving(text); } catch (e) { return { error: (e as Error).message }; }
+  if (!lines.length) return { error: "No lines found. Upload the supplier's invoice export (CSV) or paste it in." };
+  const items = await prisma.inventoryItem.findMany({ where: { storeId: store.id } });
+  const now = new Date();
+  let created = 0;
+  const pid = await prisma.$transaction(async (tx) => {
+    const pi = await tx.purchaseInvoice.create({ data: { storeId: store.id, supplier, reference: str(fd.get("reference")), total: lines.reduce((s, l) => s + l.qty * l.cost, 0), createdBy: user.name } });
+    for (const l of lines) {
+      let it = (l.sku && items.find((i) => i.supplierSku.toLowerCase() === l.sku.toLowerCase())) || items.find((i) => i.name.toLowerCase() === l.name.toLowerCase());
+      if (it) {
+        it = await tx.inventoryItem.update({ where: { id: it.id }, data: { qty: { increment: l.qty }, cost: l.cost, costUpdatedAt: now, supplier, ...(l.sku ? { supplierSku: l.sku } : {}), ...(it.autoPrice ? { price: partPrice(l.cost, store.partMarkupBps) } : {}) } });
+      } else {
+        const g = screenGrade(l.name);
+        it = await tx.inventoryItem.create({ data: { storeId: store.id, name: l.name, supplier, supplierSku: l.sku, cost: l.cost, price: partPrice(l.cost, store.partMarkupBps), qty: l.qty, minQty: 1, costUpdatedAt: now, grade: g.grade, gradeLabel: g.label } });
+        items.push(it); created++;
+      }
+      await tx.purchaseLine.create({ data: { purchaseId: pi.id, inventoryItemId: it.id, supplierSku: l.sku, name: l.name, qty: l.qty, unitCost: l.cost } });
+    }
+    return pi.id;
+  });
+  revalidatePath("/app/inventory");
+  return { ok: `Received ${lines.reduce((s, l) => s + l.qty, 0)} units on ${lines.length} lines${created ? ` (${created} new items created)` : ""}. Stock and costs are updated.`, id: pid } as FormState;
 }

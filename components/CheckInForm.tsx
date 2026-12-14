@@ -7,11 +7,12 @@ type Dev = { id: string; type: string; brand: string; model: string; serial: str
 type Cust = { id: string; name: string; phone: string; email: string; devices: Dev[] };
 const devName = (d: Dev) => [d.brand, d.model].filter(Boolean).join(" ") || d.type;
 
-type Part = { id: string; name: string; price: number; qty: number };
+type Part = { id: string; name: string; price: number; qty: number; grade: string; gradeLabel: string };
 const usd = (c: number) => "$" + (c / 100).toFixed(2);
 
 export default function CheckInForm({ techs, due, pre, preDevice, parts, laborCents, maxDiscount }: { techs: { id: string; name: string }[]; due: string; pre: Cust | null; preDevice?: string; parts: Part[]; laborCents: number; maxDiscount: number }) {
   const [partQ, setPartQ] = useState("");
+  const [model, setModel] = useState("");
   const [part, setPart] = useState<Part | null>(null);
   const [labor, setLabor] = useState("");
   const [disc, setDisc] = useState(false);
@@ -40,6 +41,8 @@ export default function CheckInForm({ techs, due, pre, preDevice, parts, laborCe
     return () => clearTimeout(t);
   }, [phone]);
 
+  const devModel = (cust && dev ? devName(cust.devices.find((d) => d.id === dev)!) : model).toLowerCase().trim();
+  const tiers = devModel.length >= 3 ? parts.filter((p) => p.grade && p.name.toLowerCase().includes(devModel)).sort((a, b) => (a.grade === "good" ? -1 : 1) - (b.grade === "good" ? -1 : 1)) : [];
   const pick = (c: Cust) => { setCust(c); setDev(c.devices.at(-1)?.id || ""); setQ(""); setSugg([]); setDupe(null); };
 
   return (
@@ -83,7 +86,7 @@ export default function CheckInForm({ techs, due, pre, preDevice, parts, laborCe
           <div className="grid g3">
             <label>Type<select name="dtype">{DEVICE_TYPES.map((t) => <option key={t}>{t}</option>)}</select></label>
             <label>Brand<input name="dbrand" placeholder="Apple, Samsung…" /></label>
-            <label>Model<input name="dmodel" placeholder="iPhone 13, Galaxy S22…" /></label>
+            <label>Model<input name="dmodel" value={model} onChange={(e) => setModel(e.target.value)} placeholder="iPhone 13, Galaxy S22…" /></label>
             <label>IMEI / serial<input name="dserial" /></label>
             <label>Color<input name="dcolor" /></label>
           </div>
@@ -115,10 +118,13 @@ export default function CheckInForm({ techs, due, pre, preDevice, parts, laborCe
           </div>
         ) : (
           <div style={{ marginBottom: 10 }}>
+            {tiers.length > 0 && <div style={{ marginBottom: 10 }}><span className="small mut">Screen options for this device</span><div className="row" style={{ marginTop: 6 }}>{tiers.map((p) => (
+              <button type="button" key={p.id} onClick={() => choosePart(p)} className="card" style={{ textAlign: "left", display: "block", minWidth: 220, borderColor: p.grade === "best" ? "var(--acc)" : undefined }}>
+                <b>{p.gradeLabel}</b><div className="small mut">{p.name}</div><div style={{ fontWeight: 600, marginTop: 4 }}>{usd(p.price + laborCents)} <span className="small mut">with labor</span></div></button>))}</div></div>}
             <label>Repair part (price fills in automatically)<input type="search" value={partQ} onChange={(e) => setPartQ(e.target.value)} placeholder="e.g. iPhone 13 screen" /></label>
             {partHits.length > 0 && <div className="card" style={{ padding: 0, marginTop: 6 }}>{partHits.map((p) => (
               <button type="button" key={p.id} onClick={() => choosePart(p)} style={{ display: "flex", width: "100%", justifyContent: "space-between", border: 0, borderBottom: "1px solid var(--line)", borderRadius: 0 }}>
-                <span>{p.name}</span><span className="small mut">{usd(p.price)} · {p.qty} in stock</span></button>))}</div>}
+                <span>{p.name}{p.gradeLabel && <span className="small mut"> · {p.gradeLabel}</span>}</span><span className="small mut">{usd(p.price)} · {p.qty} in stock</span></button>))}</div>}
             {partQ.trim() && !partHits.length && <p className="small mut">No matching part. Add it in Inventory or import your supplier's price list.</p>}
           </div>
         )}

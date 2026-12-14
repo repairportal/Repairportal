@@ -6,7 +6,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
   const s = await getSession();
   return (
     <>
-      <div className="site">
+      <div className="herowrap" style={{ borderBottom: 0 }}><div className="site">
         <nav className="snav">
           <Brand />
           <div className="links">
@@ -22,7 +22,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
             )}
           </div>
         </nav>
-      </div>
+      </div></div>
       {children}
       <footer className="site foot2">
         <div className="row"><span>© {new Date().getFullYear()} Repairportal</span><span className="sp" /><Link href="/pricing">Pricing</Link><Link href="/login">Log in</Link></div>
