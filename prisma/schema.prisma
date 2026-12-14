@@ -1,0 +1,236 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  MANAGER
+  TECH
+  FRONT_DESK
+}
+
+enum TicketStatus {
+  NEW
+  DIAGNOSING
+  WAITING_APPROVAL
+  WAITING_PARTS
+  IN_REPAIR
+  READY
+  DONE
+}
+
+enum LineKind {
+  PART
+  LABOR
+  OTHER
+}
+
+enum SubStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+}
+
+model Store {
+  id                   String    @id @default(cuid())
+  name                 String
+  phone                String    @default("")
+  email                String    @default("")
+  address              String    @default("")
+  currency             String    @default("USD")
+  /// Sales tax rate in basis points (8.25% = 825)
+  taxBps               Int       @default(0)
+  /// Whether labor is taxed. Default: parts only.
+  taxLabor             Boolean   @default(false)
+  dueDays              Int       @default(2)
+  /// Fixed labor charge added to automatic repair quotes, in cents
+  laborCents           Int       @default(9999)
+  /// Largest discretionary discount staff may give on a ticket, in cents
+  maxDiscountCents     Int       @default(1000)
+  /// Markup applied to supplier cost to get the part's sell price (0 = sell at supplier price)
+  partMarkupBps        Int       @default(0)
+  nextTicketNo         Int       @default(1001)
+  invoiceTerms         String    @default("Repairs carry a 90-day warranty on parts and labor. Devices not collected within 60 days may be recycled.")
+  plan                 String    @default("starter")
+  subStatus            SubStatus @default(TRIALING)
+  trialEndsAt          DateTime
+  stripeCustomerId     String?   @unique
+  stripeSubscriptionId String?   @unique
+  createdAt            DateTime  @default(now())
+
+  members   Membership[]
+  customers Customer[]
+  devices   Device[]
+  tickets   Ticket[]
+  inventory InventoryItem[]
+  payments  Payment[]
+}
+
+model User {
+  id           String       @id @default(cuid())
+  email        String       @unique
+  name         String
+  passwordHash String
+  createdAt    DateTime     @default(now())
+  memberships  Membership[]
+  sessions     Session[]
+}
+
+model Membership {
+  id        String   @id @default(cuid())
+  userId    String
+  storeId   String
+  role      Role
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  store     Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  tickets   Ticket[]
+
+  @@unique([userId, storeId])
+}
+
+model Session {
+  id        String   @id // sha256 of the cookie token
+  userId    String
+  storeId   String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Customer {
+  id          String   @id @default(cuid())
+  storeId     String
+  name        String
+  phone       String   @default("")
+  phoneDigits String   @default("")
+  email       String   @default("")
+  notes       String   @default("")
+  createdAt   DateTime @default(now())
+  store       Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  devices     Device[]
+  tickets     Ticket[]
+
+  @@index([storeId, phoneDigits])
+  @@index([storeId, name])
+}
+
+model Device {
+  id         String   @id @default(cuid())
+  storeId    String
+  customerId String
+  type       String   @default("Phone")
+  brand      String   @default("")
+  model      String   @default("")
+  serial     String   @default("")
+  color      String   @default("")
+  createdAt  DateTime @default(now())
+  store      Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  tickets    Ticket[]
+
+  @@index([storeId, serial])
+}
+
+model Ticket {
+  id             String       @id @default(cuid())
+  storeId        String
+  number         Int
+  customerId     String
+  deviceId       String?
+  status         TicketStatus @default(NEW)
+  rush           Boolean      @default(false)
+  assigneeId     String?
+  problems       String[]
+  issue          String       @default("")
+  condition      String[]
+  passcode       String       @default("")
+  accessories    String       @default("")
+  dueAt          DateTime?
+  closedAt       DateTime?
+  estimateState  String       @default("none")
+  estimateAt     DateTime?
+  estimateAmount Int?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  store          Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  customer       Customer     @relation(fields: [customerId], references: [id])
+  device         Device?      @relation(fields: [deviceId], references: [id])
+  assignee       Membership?  @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  lines          TicketLine[]
+  payments       Payment[]
+  events         TicketEvent[]
+
+  @@unique([storeId, number])
+  @@index([storeId, status])
+}
+
+model TicketLine {
+  id              String         @id @default(cuid())
+  ticketId        String
+  kind            LineKind
+  inventoryItemId String?
+  name            String
+  qty             Int            @default(1)
+  unitPrice       Int // cents
+  unitCost        Int            @default(0)
+  taxable         Boolean
+  createdAt       DateTime       @default(now())
+  ticket          Ticket         @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  item            InventoryItem? @relation(fields: [inventoryItemId], references: [id], onDelete: SetNull)
+}
+
+model Payment {
+  id        String   @id @default(cuid())
+  storeId   String
+  ticketId  String
+  amount    Int // cents
+  method    String
+  note      String   @default("")
+  createdAt DateTime @default(now())
+  store     Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, createdAt])
+}
+
+model TicketEvent {
+  id        String   @id @default(cuid())
+  ticketId  String
+  author    String   @default("")
+  text      String
+  auto      Boolean  @default(false)
+  createdAt DateTime @default(now())
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+}
+
+model InventoryItem {
+  id        String       @id @default(cuid())
+  storeId   String
+  name      String
+  sku       String       @default("")
+  category  String       @default("")
+  supplier      String       @default("")
+  supplierSku   String       @default("")
+  /// Recalculate sell price from cost + store markup whenever cost changes
+  autoPrice     Boolean      @default(true)
+  costUpdatedAt DateTime?
+  cost      Int          @default(0)
+  price     Int          @default(0)
+  qty       Int          @default(0)
+  minQty    Int          @default(1)
+  createdAt DateTime     @default(now())
+  store     Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  lines     TicketLine[]
+
+  @@index([storeId, name])
+  @@index([storeId, supplier, supplierSku])
+}
