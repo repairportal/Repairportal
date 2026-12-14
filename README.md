@@ -39,5 +39,11 @@ Plans, prices, staff limits and which modules each plan includes live in `lib/pl
 
 Access rules (`lib/billing.ts`): trials get every module; when the trial ends without a plan, or a subscription is canceled/unpaid, the shop is read-only (pages load, server actions redirect to billing, enforced in `requireStore`). Past-due shops keep working with a banner while Stripe retries. Other modules gate plan features with `hasFeature(store, "phone" | "reviews" | "finance")`.
 
+## Reviews (online reputation)
+`/app/reviews` is an inbox for Google, Yelp and Facebook reviews and private feedback. Claude drafts a reply in the shop's voice (Review settings); staff approve, edit or skip it. In automatic mode, 4-5 star reviews are answered without approval; negative ones always wait. Owners get a text and/or email for negative (or all) reviews. After a repair is marked Done, customers can get a "How did we do?" text/email linking to `/r/<token>`, which shows the shop's public review links to everyone and lets them send private feedback (no review gating, per Google policy).
+- AI replies need `ANTHROPIC_API_KEY`. Alerts and requests need Resend and/or Twilio keys (see `.env.example`). Without keys the screen still works and says what's missing.
+- `vercel.json` runs `/api/cron/reviews` once a day (Hobby plan limit); set `CRON_SECRET`. Requests are also sent whenever someone opens the Reviews screen.
+- Google Business Profile and Facebook connections come next and need API approval from Google and Meta. Yelp has no reply API; staff paste Yelp reviews in by hand.
+
 ## Roadmap
 Phone and texting (Twilio), AI receptionist, reviews and owner alerts, finance portal (Plaid, statement upload), live supplier connections (MobileSentrix, Injured Gadgets, Mobile Defenders need partner API agreements; `lib/suppliers.ts` has the adapter interface), customer status page and online estimate approval.
