@@ -1,6 +1,7 @@
 import "server-only";
 import type { PhoneCall, PhoneLine } from "@prisma/client";
 import { prisma } from "./db";
+import { aiCanAnswer, startAi, summarizeAiCall } from "./phoneAi";
 import { alertOwner, attr, customerForNumber, hookUrl, numberList, prettyPhone, say, twiml } from "./phone";
 
 /** Who is calling, as the owner would want to read it in an alert. */
@@ -37,8 +38,9 @@ export async function afterDial(line: PhoneLine, p: Record<string, string>) {
   return noAnswer(line, p.CallSid);
 }
 
-/** Nobody answered: take a voicemail. */
+/** Nobody answered: the AI receptionist picks up, or the caller leaves a voicemail. */
 export async function noAnswer(line: PhoneLine, callSid: string) {
+  if (aiCanAnswer(line)) return startAi(line, callSid);
   const store = await prisma.store.findUnique({ where: { id: line.storeId }, select: { name: true } });
   await prisma.phoneCall.updateMany({ where: { sid: callSid, storeId: line.storeId }, data: { status: "missed" } });
   return twiml(
@@ -76,5 +78,11 @@ export async function callEnded(line: PhoneLine, p: Record<string, string>) {
     data: { status, endedAt: new Date(), durationSec: call.durationSec || parseInt(p.CallDuration ?? "0", 10) || 0 },
   });
   if (status === "missed") await alertOwner(line, `Missed call from ${await callerLabel(call)}. No message left.`);
+  if (status === "ai") {
+    const summary = await summarizeAiCall(call);
+    if (summary) await prisma.phoneCall.update({ where: { id: call.id }, data: { summary } });
+    const parts = [`AI answered a call from ${await callerLabel(call)}.`, summary, call.messageTaken ? `Message: ${call.messageTaken}` : ""];
+    await alertOwner(line, parts.filter(Boolean).join(" "));
+  }
   return call;
 }
