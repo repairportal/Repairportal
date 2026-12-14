@@ -20,9 +20,10 @@ export default async function TicketPage({ params, searchParams }: { params: Pro
     include: { customer: true, device: true, lines: { orderBy: { createdAt: "asc" } }, payments: { orderBy: { createdAt: "asc" } }, events: { orderBy: { createdAt: "desc" } } },
   });
   if (!t) notFound();
-  const [inv, members] = await Promise.all([
+  const [inv, members, phoneLine] = await Promise.all([
     prisma.inventoryItem.findMany({ where: { storeId: store.id }, orderBy: { name: "asc" } }),
     prisma.membership.findMany({ where: { storeId: store.id }, include: { user: true } }),
+    prisma.phoneLine.findUnique({ where: { storeId: store.id }, select: { id: true } }),
   ]);
   const tt = totals(t.lines, t.payments, store.taxBps);
   const m = (c: number) => money(c, store.currency);
@@ -131,7 +132,7 @@ export default async function TicketPage({ params, searchParams }: { params: Pro
         </form>
       </div>
 
-      <MessageBox phone={t.customer.phone} templates={templates} initial={sp.new ? 0 : t.status === "READY" ? 3 : t.status === "WAITING_APPROVAL" ? 1 : t.status === "WAITING_PARTS" ? 2 : 0} />
+      <MessageBox phone={t.customer.phone} canText={!!phoneLine} ticketId={t.id} customerId={t.customerId} templates={templates} initial={sp.new ? 0 : t.status === "READY" ? 3 : t.status === "WAITING_APPROVAL" ? 1 : t.status === "WAITING_PARTS" ? 2 : 0} />
 
       <div className="card">
         <h3>Notes and history</h3>
