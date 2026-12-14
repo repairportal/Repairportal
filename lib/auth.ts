@@ -61,7 +61,8 @@ export async function requireStore(roles?: Role[], opts?: { allowLocked?: boolea
   const ctx = await getSession();
   if (!ctx) redirect("/login");
   if (roles && !roles.includes(ctx.role)) redirect("/app?denied=1");
-  if (!opts?.allowLocked && !canWrite(ctx.store) && (await headers()).has("next-action")) redirect("/app/settings/billing?locked=1");
+  // Billing locks apply only once Stripe is switched on, so shops are never locked out with no way to pay.
+  if (process.env.STRIPE_SECRET_KEY && !opts?.allowLocked && !canWrite(ctx.store) && (await headers()).has("next-action")) redirect("/app/settings/billing?locked=1");
   return ctx;
 }
 
