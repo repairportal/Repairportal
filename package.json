@@ -4,7 +4,7 @@
   "description": "",
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && DATABASE_URL=\"${DATABASE_URL_UNPOOLED:-$DATABASE_URL}\" prisma migrate deploy && next build",
+    "build": "prisma generate && sh scripts/migrate.sh && next build",
     "start": "next start",
     "db:migrate": "prisma migrate deploy",
     "postinstall": "prisma generate"
