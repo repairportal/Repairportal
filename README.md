@@ -29,12 +29,13 @@ npm run dev                 # http://localhost:3000
 4. Point your domain at Vercel.
 
 ## Turn on billing (Stripe)
-1. In Stripe, create a product for each plan with a monthly price; put the price ids in `STRIPE_PRICE_STARTER`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_MULTI`.
-2. Set `STRIPE_SECRET_KEY`.
-3. Add a webhook endpoint `https://your-domain.com/api/stripe/webhook` for `customer.subscription.*` events and set `STRIPE_WEBHOOK_SECRET`.
-4. Turn on the Stripe customer portal.
+Plans, prices, staff limits and which modules each plan includes live in `lib/plans.ts`.
+1. Set `STRIPE_SECRET_KEY` (and redeploy). Prices are created in Stripe automatically from `lib/plans.ts` on first checkout (lookup key `rp_<plan>_monthly_<cents>`); changing a price in the file creates a new Stripe price for new subscribers. To pin a price instead, set `STRIPE_PRICE_STARTER` / `_PRO` / `_MULTI`.
+2. Add a webhook endpoint `https://your-domain.com/api/stripe/webhook` for `checkout.session.completed`, `customer.subscription.created/updated/deleted/paused/resumed`, `invoice.paid`, `invoice.payment_failed`, and set `STRIPE_WEBHOOK_SECRET`.
+3. The customer portal is configured automatically through the API (card updates, invoices, plan switching with proration, cancel at period end); no dashboard setup needed.
+4. In Stripe Billing settings, turn on Smart Retries and set "if all retries fail" to cancel or mark unpaid.
 
-Plan names, prices and features live in `lib/plans.ts`.
+Access rules (`lib/billing.ts`): trials get every module; when the trial ends without a plan, or a subscription is canceled/unpaid, the shop is read-only (pages load, server actions redirect to billing, enforced in `requireStore`). Past-due shops keep working with a banner while Stripe retries. Other modules gate plan features with `hasFeature(store, "phone" | "reviews" | "finance")`.
 
 ## Roadmap
 Phone and texting (Twilio), AI receptionist, reviews and owner alerts, finance portal (Plaid, statement upload), live supplier connections (MobileSentrix, Injured Gadgets, Mobile Defenders need partner API agreements; `lib/suppliers.ts` has the adapter interface), customer status page and online estimate approval.

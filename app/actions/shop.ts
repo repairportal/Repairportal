@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import type { TicketStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { canManage, hashPassword, requireStore } from "@/lib/auth";
+import { staffLimit } from "@/lib/billing";
 import { cents, digits, int, money, str } from "@/lib/format";
 import { STATUSES, statusOf, totals } from "@/lib/tickets";
 import { partPrice } from "@/lib/pricing";
@@ -327,6 +328,9 @@ export async function addStaff(_: FormState, fd: FormData): Promise<FormState> {
   const r = str(fd.get("role")) as "MANAGER" | "TECH" | "FRONT_DESK";
   if (!["MANAGER", "TECH", "FRONT_DESK"].includes(r)) return { error: "Pick a role." };
   if (!/^\S+@\S+\.\S+$/.test(email) || !name) return { error: "Enter a name and a valid email." };
+  const limit = staffLimit(store);
+  if (limit !== null && (await prisma.membership.count({ where: { storeId: store.id } })) >= limit)
+    return { error: `Your plan includes up to ${limit} staff logins. Upgrade your plan in Settings → Plan and billing to add more.` };
   let u = await prisma.user.findUnique({ where: { email } });
   if (!u) {
     if (pw.length < 8) return { error: "Set a temporary password of at least 8 characters." };

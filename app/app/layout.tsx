@@ -3,6 +3,7 @@ import Brand from "@/components/Brand";
 import NavLinks from "@/components/NavLinks";
 import { requireStore } from "@/lib/auth";
 import { logout } from "@/app/actions/auth";
+import { canWrite } from "@/lib/billing";
 
 export const metadata = { title: "Shop" };
 
@@ -21,13 +22,18 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </div>
       </nav>
       <div className="main">
-        {store.subStatus === "TRIALING" && (
+        {!canWrite(store) ? (
           <div className="banner">
-            {trialDays > 0 ? `Free trial: ${trialDays} day${trialDays === 1 ? "" : "s"} left. ` : "Your free trial has ended. "}
-            <Link href="/app/settings/billing">Choose a plan</Link>
+            {store.subStatus === "TRIALING" ? "Your free trial has ended" : "Your subscription has ended"}, so your account is read-only. You can still look up tickets and customers.{" "}
+            <Link href="/app/settings/billing">Choose a plan to keep working</Link>
           </div>
-        )}
-        {store.subStatus === "PAST_DUE" && <div className="banner">Your last payment failed. <Link href="/app/settings/billing">Update billing</Link></div>}
+        ) : store.subStatus === "TRIALING" ? (
+          <div className="banner">
+            Free trial: {trialDays} day{trialDays === 1 ? "" : "s"} left. <Link href="/app/settings/billing">Choose a plan</Link>
+          </div>
+        ) : store.subStatus === "PAST_DUE" ? (
+          <div className="banner">Your last payment didn&apos;t go through. We&apos;ll retry the card, but please <Link href="/app/settings/billing">update your billing details</Link> to avoid losing access.</div>
+        ) : null}
         <header className="top">
           <form action="/app/search" role="search">
             <input name="q" type="search" placeholder="Search name, phone, ticket #, IMEI, part…" aria-label="Search everything" />

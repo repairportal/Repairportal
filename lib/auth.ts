@@ -1,10 +1,11 @@
 import "server-only";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createHash, randomBytes } from "crypto";
 import bcrypt from "bcryptjs";
 import { prisma } from "./db";
 import type { Role } from "@prisma/client";
+import { canWrite } from "./billing";
 
 const COOKIE = "rp_session";
 const DAYS = 30;
@@ -50,11 +51,17 @@ export async function getSession() {
   return { user: s.user, store: m.store, role: m.role, membershipId: m.id };
 }
 
-/** Every page and action inside the app calls this. All queries must filter by ctx.store.id. */
-export async function requireStore(roles?: Role[]) {
+/**
+ * Every page and action inside the app calls this. All queries must filter by ctx.store.id.
+ * When the shop's trial or subscription has lapsed, server actions (anything that changes data)
+ * are refused and sent to the billing page; pages still load so the shop can see its data.
+ * Pass { allowLocked: true } only for actions a locked shop must still reach (billing).
+ */
+export async function requireStore(roles?: Role[], opts?: { allowLocked?: boolean }) {
   const ctx = await getSession();
   if (!ctx) redirect("/login");
   if (roles && !roles.includes(ctx.role)) redirect("/app?denied=1");
+  if (!opts?.allowLocked && !canWrite(ctx.store) && (await headers()).has("next-action")) redirect("/app/settings/billing?locked=1");
   return ctx;
 }
 
