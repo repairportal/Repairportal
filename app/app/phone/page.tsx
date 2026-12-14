@@ -152,6 +152,12 @@ async function Calls({ storeId }: { storeId: string }) {
                 <td>
                   {x.summary && <div>{x.summary}</div>}
                   {x.messageTaken && <div><span className="small mut">Message: </span>{x.messageTaken}</div>}
+                  {Array.isArray(x.transcript) && (x.transcript as { who: string; text: string }[]).filter((t) => t.text).length > 1 && (
+                    <details className="small" style={{ marginTop: 4 }}>
+                      <summary>Conversation</summary>
+                      {(x.transcript as { who: string; text: string }[]).filter((t) => t.text).map((t, i) => <div key={i}><b>{t.who === "ai" ? "AI" : "Caller"}:</b> {t.text}</div>)}
+                    </details>
+                  )}
                   {x.recordingUrl && <audio controls preload="none" src={`/app/phone/recording/${x.id}`} style={{ height: 32, marginTop: 4 }} />}
                 </td>
                 <td style={{ width: 200, textAlign: "right" }}>
