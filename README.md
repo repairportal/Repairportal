@@ -14,6 +14,7 @@ Cloud repair shop software sold by subscription. One codebase serves the public 
 - Reports including a sales tax summary (parts-only tax by default, labor untaxed; per-store setting)
 - Time clock: staff clock in/out from their own login or a shared tablet with a PIN; managers fix missed punches on the timesheet (every change is marked with their name)
 - Payroll report: hours, weekly overtime over 40h at 1.5x, hourly rates, gross pay per pay period (weekly or every two weeks), CSV export for Gusto/ADP/QuickBooks Payroll. Days and workweeks follow the store's time zone (`Store.timezone`, helpers in `lib/time.ts`)
+- Finance (owner only): upload bank statement CSVs (Chase, Bank of America, most US banks), automatic categories with one-tap fixes that the app remembers, income and expense report by month or year (income = payments taken in Repairportal minus sales tax; card/cash deposits, transfers, owner draws and sales tax payments are not counted twice)
 - Stripe subscription billing (off until keys are set)
 
 ## Run locally

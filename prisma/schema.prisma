@@ -90,6 +90,10 @@ model Store {
   phoneLine      PhoneLine?
   phoneMessages  PhoneMessage[]
   phoneCalls     PhoneCall[]
+  // finance
+  bankAccounts   BankAccount[]
+  bankTxns       BankTransaction[]
+  categoryRules  CategoryRule[]
 }
 
 model User {
@@ -544,4 +548,57 @@ model PhoneCall {
   store        Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   @@index([storeId, createdAt])
+}
+
+// ===== finance =====
+
+/// A bank or card account. Filled by statement uploads now, by Plaid later.
+model BankAccount {
+  id           String            @id @default(cuid())
+  storeId      String
+  name         String
+  /// "upload" or "plaid"
+  source       String            @default("upload")
+  lastImportAt DateTime?
+  createdAt    DateTime          @default(now())
+  store        Store             @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  transactions BankTransaction[]
+
+  @@index([storeId, name])
+}
+
+/// One line from a bank statement. amount: cents, money in positive, money out negative.
+model BankTransaction {
+  id             String      @id @default(cuid())
+  storeId        String
+  accountId      String
+  /// Date on the statement, YYYY-MM-DD
+  day            String
+  description    String
+  amount         Int
+  category       String
+  /// auto | rule | user
+  categorySource String      @default("auto")
+  /// Stops the same statement line being imported twice
+  fingerprint    String
+  createdAt      DateTime    @default(now())
+  store          Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  account        BankAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, fingerprint])
+  @@index([storeId, day])
+  @@index([storeId, category])
+}
+
+/// "Anything containing <match> is <category>", saved when staff fix a category.
+model CategoryRule {
+  id        String   @id @default(cuid())
+  storeId   String
+  match     String
+  category  String
+  createdAt DateTime @default(now())
+  store     Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, match])
+  @@index([storeId])
 }
