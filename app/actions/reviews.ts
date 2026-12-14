@@ -1,6 +1,12 @@
 "use server";
 import { randomBytes } from "crypto";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { after } from "next/server";
+import { decrypt, encrypt } from "@/lib/crypto";
+import { googleLocations, googleToken } from "@/lib/reviews/google";
+import { facebookPages } from "@/lib/reviews/facebook";
+import { syncAll } from "@/lib/reviews/sync";
 import { prisma } from "@/lib/db";
 import { canManage, requireStore } from "@/lib/auth";
 import { int, str } from "@/lib/format";
@@ -120,5 +126,41 @@ export async function deleteReview(fd: FormData) {
   const r = await ownReview(store.id, str(fd.get("id")));
   if (r.platform !== "manual" && !r.externalId.startsWith("manual_")) return; // only hand-entered reviews
   await prisma.review.delete({ where: { id: r.id } });
+  revalidatePath(PATH);
+}
+
+/* ---------- connected sites ---------- */
+export async function chooseLocation(fd: FormData) {
+  const { store, role } = await requireStore();
+  if (!canManage(role)) return;
+  const platform = pick(str(fd.get("platform")), ["google", "facebook"] as const, "google");
+  const id = str(fd.get("locationId"));
+  const src = await prisma.reviewSource.findFirst({ where: { storeId: store.id, platform } });
+  if (!src || !id) return;
+  if (platform === "google") {
+    const locs = await googleLocations(await googleToken(src));
+    const loc = locs.find((l) => l.id === id);
+    if (!loc) return;
+    await prisma.reviewSource.update({ where: { id: src.id }, data: { externalId: loc.id, displayName: loc.name, status: "connected", lastSyncAt: null } });
+  } else {
+    const page = (await facebookPages(decrypt(src.accessEnc))).find((p) => p.id === id);
+    if (!page) return;
+    // Keep only the page's own token.
+    await prisma.reviewSource.update({ where: { id: src.id }, data: { externalId: page.id, displayName: page.name, accessEnc: encrypt(page.access_token), status: "connected", lastSyncAt: null } });
+  }
+  after(() => syncAll(store.id).catch((e) => console.error("[reviews] first sync", (e as Error).message)));
+  redirect("/app/reviews?connect=done");
+}
+
+export async function disconnectSource(fd: FormData) {
+  const { store, role } = await requireStore();
+  if (!canManage(role)) return;
+  await prisma.reviewSource.deleteMany({ where: { storeId: store.id, platform: str(fd.get("platform")) } });
+  revalidatePath(PATH);
+}
+
+export async function syncNow() {
+  const { store } = await requireStore();
+  await syncAll(store.id);
   revalidatePath(PATH);
 }

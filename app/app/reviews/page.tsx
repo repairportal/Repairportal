@@ -9,11 +9,19 @@ import { emailEnabled, smsEnabled } from "@/lib/notify";
 import { getReviewSettings, PLATFORMS } from "@/lib/reviews/settings";
 import { SOURCES } from "@/lib/reviews/sources";
 import { sweepReviewRequests } from "@/lib/reviews/requests";
-import { approveReply, deleteReview, regenerateReply, saveDraft, setReplyState } from "@/app/actions/reviews";
+import { syncAll } from "@/lib/reviews/sync";
+import { approveReply, deleteReview, disconnectSource, regenerateReply, saveDraft, setReplyState, syncNow } from "@/app/actions/reviews";
 import { AddReviewForm, CopyButton } from "@/components/ReviewForms";
 
 export const metadata = { title: "Reviews" };
 const DAY = 864e5;
+const CONNECT_MSG: Record<string, string> = {
+  done: "Connected. Your reviews are being brought in now; refresh in a minute.",
+  expired: "That sign-in took too long or was opened in another browser. Please try again.",
+  cancelled: "Connecting was cancelled.",
+  failed: "The site didn't accept the sign-in. Please try again, using the account that owns your business profile.",
+  unavailable: "That site can't be connected yet.",
+};
 const TABS = [
   ["todo", "Needs a reply"],
   ["negative", "Negative"],
@@ -27,10 +35,11 @@ const STATE: Record<string, [string, string]> = {
 const Stars = ({ n }: { n: number }) =>
   n ? <span aria-label={`${n} of 5 stars`} style={{ color: "#f5a623", letterSpacing: 1 }}>{"★".repeat(n)}<span style={{ color: "var(--line)" }}>{"★".repeat(5 - n)}</span></span> : <span className="small mut">No stars</span>;
 
-export default async function Reviews({ searchParams }: { searchParams: Promise<{ tab?: string; show?: string }> }) {
+export default async function Reviews({ searchParams }: { searchParams: Promise<{ tab?: string; show?: string; connect?: string }> }) {
   const { store, role } = await requireStore();
-  const { tab = "todo", show } = await searchParams;
+  const { tab = "todo", show, connect } = await searchParams;
   const s = await getReviewSettings(store.id);
+  after(() => syncAll(store.id, 15).catch((e) => console.error("[reviews] sync", (e as Error).message)));
   if (s.requestOn) after(() => sweepReviewRequests(store.id).catch((e) => console.error("[reviews] sweep", (e as Error).message)));
 
   const where: Prisma.ReviewWhereInput = { storeId: store.id };
@@ -64,16 +73,32 @@ export default async function Reviews({ searchParams }: { searchParams: Promise<
         <div className="kpi"><span>Customers asked, 30 days</span><b>{asked}</b></div>
       </div>
 
+      {connect && CONNECT_MSG[connect] && <p className={connect === "done" ? "card" : "warn"} style={{ margin: 0 }}>{CONNECT_MSG[connect]}</p>}
       <div className="card">
-        <h2>Review sites</h2>
-        <div className="grid g3">
+        <div className="row"><h2 style={{ margin: 0 }}>Review sites</h2><span className="sp" />{sources.some((x) => x.status === "connected") && <form action={syncNow}><button className="sm">Check for new reviews</button></form>}</div>
+        <div className="grid g3" style={{ marginTop: 10 }}>
           {SOURCES.map((src) => {
             const c = sources.find((x) => x.platform === src.key);
+            const owner = src.key === "google" ? "Google" : "Facebook";
             return (
-              <div key={src.key} className="grid" style={{ gap: 4 }}>
+              <div key={src.key} className="grid" style={{ gap: 6, alignContent: "start" }}>
                 <b>{src.name}</b>
-                {c?.status === "connected" ? <span className="small" style={{ color: "var(--good)" }}>Connected{c.displayName ? `: ${c.displayName}` : ""}</span>
-                  : <span className="small mut">{src.key === "yelp" ? "Yelp doesn't let other apps reply. Paste Yelp reviews below to get a reply written." : src.ready() ? "Ready to connect (coming in the next update)." : "Not connected yet. Waiting for approval from " + (src.key === "google" ? "Google" : "Facebook") + "."}</span>}
+                {c?.status === "connected" ? (
+                  <>
+                    <span className="small" style={{ color: "var(--good)" }}>Connected{c.displayName ? `: ${c.displayName}` : ""}</span>
+                    <span className="small mut">{c.lastSyncAt ? `Last checked ${fmtDateTime(c.lastSyncAt)}` : "Checking for reviews…"}</span>
+                    {c.lastError && <span className="small err">{c.lastError}</span>}
+                    {manage && <form action={disconnectSource}><input type="hidden" name="platform" value={src.key} /><button className="sm ghost danger">Disconnect</button></form>}
+                  </>
+                ) : c?.status === "needs_location" && manage ? (
+                  <Link className="btn sm" href={`/app/reviews/connect/${src.key}`}>Finish connecting</Link>
+                ) : src.key === "yelp" ? (
+                  <span className="small mut">Yelp doesn&apos;t let other apps reply. Paste Yelp reviews below to get a reply written.</span>
+                ) : src.ready() ? (
+                  manage ? <a className="btn sm pri" href={`/api/reviews/${src.key}/connect`}>Connect {owner}</a> : <span className="small mut">Ask the owner to connect it.</span>
+                ) : (
+                  <span className="small mut">Not connected yet. Waiting for approval from {owner}.</span>
+                )}
               </div>
             );
           })}
