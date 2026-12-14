@@ -25,7 +25,7 @@ npm run dev                 # http://localhost:3000
 ## Deploy (recommended: Vercel + Neon or Supabase Postgres)
 1. Create a Postgres database (Neon or Supabase) and copy its connection string.
 2. Import this repository in Vercel. Set environment variables from `.env.example` (`DATABASE_URL`, `APP_URL`).
-3. Run `npx prisma migrate deploy` against the production database once (and after each schema change).
+3. Database migrations run automatically on every Vercel build (`prisma migrate deploy` is part of `npm run build`). Use Neon's direct (non-pooled) connection string for `DATABASE_URL`.
 4. Point your domain at Vercel.
 
 ## Turn on billing (Stripe)
