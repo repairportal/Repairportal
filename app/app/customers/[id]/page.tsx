@@ -6,6 +6,7 @@ import { fmtDate, money } from "@/lib/format";
 import { totals } from "@/lib/tickets";
 import Badge from "@/components/Badge";
 import CustomerForm from "@/components/CustomerForm";
+import PhoneCustomerCard from "@/components/PhoneCustomerCard";
 import { deleteCustomer } from "@/app/actions/shop";
 
 export default async function CustomerPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }> }) {
@@ -24,6 +25,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
       {error === "has-tickets" && <p className="err">This customer has tickets, so they can't be deleted.</p>}
       <div className="kpis"><div className="kpi"><span>Tickets</span><b>{c.tickets.length}</b></div><div className="kpi"><span>Total spent</span><b>{m(spent)}</b></div><div className={"kpi" + (owed ? " hot" : "")}><span>Owes</span><b>{m(owed)}</b></div></div>
       <CustomerForm c={c} />
+      <PhoneCustomerCard storeId={store.id} customer={c} />
       <div className="card"><div className="row"><h3>Devices</h3><span className="sp" /><Link className="btn sm pri" href={`/app/check-in?customer=${c.id}`}>New check-in</Link></div>
         {c.devices.length ? <table><tbody>{c.devices.map((d) => <tr key={d.id}><td><b>{[d.brand, d.model].filter(Boolean).join(" ") || d.type}</b> <span className="small mut">{d.type}</span></td><td className="small">{d.serial}</td><td style={{ width: 120 }}><Link className="btn sm" href={`/app/check-in?customer=${c.id}&device=${d.id}`}>Check in</Link></td></tr>)}</tbody></table> : <p className="empty">No devices yet.</p>}
       </div>

@@ -73,6 +73,10 @@ model Store {
   payments  Payment[]
   sales     Sale[]
   purchases PurchaseInvoice[]
+  // phone
+  phoneLine PhoneLine?
+  phoneMessages PhoneMessage[]
+  phoneCalls PhoneCall[]
 }
 
 model User {
@@ -312,4 +316,77 @@ model PurchaseLine {
   qty             Int
   unitCost        Int
   purchase        PurchaseInvoice @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+}
+
+// ===== phone =====
+
+/// The store's linked phone number (one per store). Twilio credentials are the store's own, encrypted.
+model PhoneLine {
+  id           String   @id @default(cuid())
+  storeId      String   @unique
+  /// E.164, e.g. +15551234567. Webhooks resolve the store from this.
+  number       String   @unique
+  numberSid    String   @default("")
+  accountSid   String
+  authTokenEnc String
+  /// Comma-separated E.164 numbers rung together when a call comes in (counter phone, owner cell)
+  ringTo       String   @default("")
+  ringSeconds  Int      @default(20)
+  /// Let the AI receptionist pick up when nobody answers
+  aiAnswer     Boolean  @default(true)
+  /// Free text the AI reads out, e.g. "Mon-Sat 10am-7pm, Sun closed"
+  hours        String   @default("")
+  /// Extra facts for the AI (parking, warranty, walk-ins...)
+  aiNotes      String   @default("")
+  /// Where missed-call / message alerts are texted (owner cell)
+  alertTo      String   @default("")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  store        Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+}
+
+model PhoneMessage {
+  id          String    @id @default(cuid())
+  storeId     String
+  /// The customer's number (E.164); conversations are grouped by it
+  counterpart String
+  customerId  String?
+  ticketId    String?
+  /// "in" or "out"
+  direction   String
+  body        String
+  status      String    @default("")
+  sid         String?   @unique
+  author      String    @default("")
+  ai          Boolean   @default(false)
+  readAt      DateTime?
+  createdAt   DateTime  @default(now())
+  store       Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, counterpart, createdAt])
+  @@index([storeId, createdAt])
+}
+
+model PhoneCall {
+  id           String    @id @default(cuid())
+  storeId      String
+  sid          String    @unique
+  counterpart  String
+  customerId   String?
+  /// "in" or "out"
+  direction    String    @default("in")
+  /// ringing | answered | missed | ai | voicemail
+  status       String    @default("ringing")
+  durationSec  Int       @default(0)
+  /// Spoken turns with the AI receptionist: [{ who: "caller" | "ai", text }]
+  transcript   Json      @default("[]")
+  summary      String    @default("")
+  messageTaken String    @default("")
+  recordingUrl String    @default("")
+  handledAt    DateTime?
+  createdAt    DateTime  @default(now())
+  endedAt      DateTime?
+  store        Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, createdAt])
 }
