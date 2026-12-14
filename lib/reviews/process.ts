@@ -28,14 +28,15 @@ export async function processReview(storeId: string, reviewId: string) {
   } catch (e) {
     console.error("[reviews] draft failed", (e as Error).message);
   }
-  const sentiment = starSentiment ?? draft?.sentiment ?? "neutral";
+  const siteSentiment = review.sentiment !== "neutral" ? review.sentiment : null; // e.g. Facebook recommend / don't recommend
+  const sentiment = starSentiment ?? siteSentiment ?? draft?.sentiment ?? "neutral";
   const summary = draft?.summary || review.text.slice(0, 120);
   let data: { sentiment: string; summary: string; replyDraft?: string; replyState?: string } = { sentiment, summary };
   if (draft && canReplyPublicly && review.replyState === "none") data = { ...data, replyDraft: draft.reply, replyState: "draft" };
   let updated = await prisma.review.update({ where: { id: review.id }, data });
 
   // Automatic reply: only in auto mode, only for good reviews, never for negative ones.
-  if (s.replyMode === "auto" && draft && canReplyPublicly && sentiment !== "negative" && review.rating >= s.autoMinStars) {
+  if (s.replyMode === "auto" && draft && canReplyPublicly && sentiment !== "negative" && (review.rating || (sentiment === "positive" ? 5 : 0)) >= s.autoMinStars) {
     const r = await postReply(updated, draft.reply);
     if (r.ok) {
       updated = await prisma.review.update({ where: { id: review.id }, data: { replyState: "posted", replyText: draft.reply, repliedBy: "Automatic", repliedAt: new Date(), replyError: "" } });
